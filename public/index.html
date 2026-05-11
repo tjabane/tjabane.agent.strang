@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>3D Plotter</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.165.0/build/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="viewport" aria-label="3D render viewport">
+        <canvas id="scene"></canvas>
+      </section>
+
+      <aside class="panel" aria-label="Plot controls">
+        <form id="plot-form">
+          <textarea
+            id="instruction"
+            name="instruction"
+            aria-label="Instruction"
+            rows="3"
+            spellcheck="false"
+          >plot torus color #f05d23 at 0 0 0 scale 1.4</textarea>
+        </form>
+      </aside>
+    </main>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
