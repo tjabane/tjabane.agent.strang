@@ -1,27 +1,39 @@
 # Minimal 3D Instruction Plotter
 
-A small vanilla Node web app with a minimal backend and a Three.js frontend.
+A small 3D instruction plotter split into a Next.js math-learning frontend and
+a FastAPI backend.
 
-## Run
+## Projects
+
+- `tjabane.agent.strang.web`: Next.js web application
+- `tjabane.agent.strang.api`: Python FastAPI application
+
+## Run the API
 
 ```bash
-node server.js
+cd tjabane.agent.strang.api
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+## Run the web app
+
+```bash
+cd tjabane.agent.strang.web
+npm install
+npm run dev
 ```
 
 Open `http://localhost:3000`.
 
-## API
-
-Get the current scene:
+## API examples
 
 ```bash
-curl http://localhost:3000/api/scene
-```
+curl http://localhost:8000/api/scene
 
-Send a plotting instruction:
-
-```bash
-curl -X POST http://localhost:3000/api/plot \
+curl -X POST http://localhost:8000/api/plot \
   -H "Content-Type: application/json" \
   -d "{\"instruction\":\"plot sphere color #2fb344 at 0 0 0 scale 1.2\"}"
 ```
