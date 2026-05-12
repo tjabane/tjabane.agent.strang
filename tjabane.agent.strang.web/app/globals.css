@@ -185,7 +185,7 @@ h1 {
 
 .studio {
   display: grid;
-  grid-template-rows: minmax(360px, 1fr) auto;
+  grid-template-rows: minmax(360px, 1fr) auto auto;
   gap: 14px;
   min-width: 0;
 }
@@ -214,6 +214,32 @@ h1 {
 
 .scene-canvas:active {
   cursor: grabbing;
+}
+
+.scene-notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.7fr);
+  gap: 12px;
+  align-items: start;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.scene-notes h2 {
+  margin-bottom: 4px;
+  font-size: 1.08rem;
+}
+
+.scene-notes p {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.lesson-note {
+  border-left: 5px solid var(--blue);
+  padding-left: 10px;
 }
 
 .command-bar {
@@ -266,6 +292,10 @@ h1 {
   }
 
   .command-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .scene-notes {
     grid-template-columns: 1fr;
   }
 

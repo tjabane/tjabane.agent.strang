@@ -2,9 +2,9 @@ import { Sparkles, Shapes, Sigma, Wand2 } from "lucide-react";
 import MathStudio from "../components/MathStudio";
 
 const prompts = [
-  "plot torus color #f05d23 at 0 0 0 scale 1.4",
-  "plot sphere color #2fb344 at -1 0 0 scale 1.2",
-  "plot cone color #7c3aed at 1 0 0 scale 1.1"
+  "Graph y = x^2 - z^2 as a saddle surface.",
+  "Show a sine wave curve in 3D and explain amplitude.",
+  "Visualize y = sin(x) * cos(z) as a colorful wave surface."
 ];
 
 export default function Home() {
@@ -30,7 +30,7 @@ export default function Home() {
             <Wand2 size={18} />
             <div>
               <h2>Shape Lab</h2>
-              <p>Explore solids, color, position, and scale.</p>
+              <p>Type equations and turn them into animated 3D lessons.</p>
             </div>
           </div>
           <div className="prompt-stack" aria-label="Starter prompts">

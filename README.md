@@ -15,6 +15,7 @@ cd tjabane.agent.strang.api
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
+set OPENAI_API_KEY=your_api_key
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -35,7 +36,7 @@ curl http://localhost:8000/api/scene
 
 curl -X POST http://localhost:8000/api/plot \
   -H "Content-Type: application/json" \
-  -d "{\"instruction\":\"plot sphere color #2fb344 at 0 0 0 scale 1.2\"}"
+  -d "{\"instruction\":\"Graph y = sin(x) * cos(z) and explain the wave pattern.\"}"
 ```
 
 The backend accepts only JSON plot instructions with an `instruction` string. It

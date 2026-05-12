@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
-const DEFAULT_INSTRUCTION = "plot torus color #f05d23 at 0 0 0 scale 1.4";
+const DEFAULT_INSTRUCTION = "Graph y = sin(x) * cos(z) and show why it makes waves.";
 
 const geometryFactories = {
   cube: () => new THREE.BoxGeometry(1, 1, 1),
@@ -31,27 +31,85 @@ function createAxis(points, color) {
 
 function disposeGroup(group) {
   for (const child of group.children) {
-    child.geometry?.dispose();
-    child.material?.dispose();
+    child.traverse((node) => {
+      node.geometry?.dispose();
+      node.material?.dispose();
+    });
   }
   group.clear();
+}
+
+function makeSurface(item) {
+  const geometry = new THREE.BufferGeometry();
+  const vertices = item.vertices ?? [];
+  const indices = item.indices ?? [];
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices.flat(), 3));
+  geometry.setIndex(indices.flat());
+  geometry.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color(item.color),
+      roughness: 0.5,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.86
+    })
+  );
+
+  const wireframe = new THREE.LineSegments(
+    new THREE.WireframeGeometry(geometry),
+    new THREE.LineBasicMaterial({ color: 0x1f2937, transparent: true, opacity: 0.18 })
+  );
+
+  const group = new THREE.Group();
+  group.add(mesh);
+  group.add(wireframe);
+  return group;
+}
+
+function makeCurve(item) {
+  const geometry = new THREE.BufferGeometry().setFromPoints(
+    (item.points ?? []).map(([x, y, z]) => new THREE.Vector3(x, y, z))
+  );
+  return new THREE.Line(
+    geometry,
+    new THREE.LineBasicMaterial({ color: new THREE.Color(item.color), linewidth: 3 })
+  );
+}
+
+function applyTransform(object, item) {
+  object.position.fromArray(item.position);
+  object.rotation.fromArray(item.rotation);
+  object.scale.fromArray(item.scale);
+  object.userData.animation = item.animation || "none";
+  object.userData.baseScale = object.scale.clone();
+  object.userData.phase = Math.random() * Math.PI * 2;
 }
 
 function paintScene(group, scenePayload) {
   disposeGroup(group);
 
   for (const item of scenePayload.objects ?? []) {
-    const geometry = (geometryFactories[item.type] || geometryFactories.cube)();
-    const material = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(item.color),
-      roughness: 0.38,
-      metalness: 0.12
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.fromArray(item.position);
-    mesh.rotation.fromArray(item.rotation);
-    mesh.scale.fromArray(item.scale);
-    group.add(mesh);
+    let object;
+    if (item.type === "surface") {
+      object = makeSurface(item);
+    } else if (item.type === "curve") {
+      object = makeCurve(item);
+    } else {
+      const geometry = (geometryFactories[item.type] || geometryFactories.cube)();
+      const material = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(item.color),
+        roughness: 0.38,
+        metalness: 0.12
+      });
+      object = new THREE.Mesh(geometry, material);
+    }
+
+    applyTransform(object, item);
+    group.add(object);
   }
 }
 
@@ -59,7 +117,7 @@ export default function MathStudio() {
   const canvasRef = useRef(null);
   const plottedRef = useRef(null);
   const [instruction, setInstruction] = useState(DEFAULT_INSTRUCTION);
-  const [sceneState, setSceneState] = useState({ instruction: "", objects: [] });
+  const [sceneState, setSceneState] = useState({ instruction: "", title: "Math Studio", summary: "", lesson: "", objects: [] });
   const [apiState, setApiState] = useState("Ready");
 
   useEffect(() => {
@@ -125,9 +183,25 @@ export default function MathStudio() {
 
     let frameId = 0;
     const animate = () => {
+      const elapsed = performance.now() * 0.001;
       resize();
       controls.update();
-      plotted.rotation.y += 0.006;
+      for (const object of plotted.children) {
+        if (object.userData.animation === "spin") {
+          object.rotation.y += 0.006;
+        }
+        if (object.userData.animation === "pulse") {
+          const pulse = 1 + Math.sin(elapsed * 2.4 + object.userData.phase) * 0.08;
+          object.scale.copy(object.userData.baseScale).multiplyScalar(pulse);
+        }
+        if (object.userData.animation === "wave") {
+          object.position.y = Math.sin(elapsed * 1.8 + object.userData.phase) * 0.18;
+        }
+        if (object.userData.animation === "orbit") {
+          object.rotation.y += 0.01;
+          object.rotation.x = Math.sin(elapsed * 0.7) * 0.18;
+        }
+      }
       renderer.render(scene, camera);
       frameId = requestAnimationFrame(animate);
     };
@@ -183,6 +257,14 @@ export default function MathStudio() {
     <section className="studio" aria-label="3D math studio">
       <div className="canvas-stage">
         <canvas ref={canvasRef} className="scene-canvas" aria-label="3D math scene" />
+      </div>
+
+      <div className="scene-notes" aria-live="polite">
+        <div>
+          <h2>{sceneState.title || "Math Studio"}</h2>
+          <p>{sceneState.summary || "Type an equation or math idea and generate a visual explanation."}</p>
+        </div>
+        {sceneState.lesson ? <p className="lesson-note">{sceneState.lesson}</p> : null}
       </div>
 
       <form
