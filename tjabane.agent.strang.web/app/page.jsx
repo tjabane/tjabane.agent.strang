@@ -2,9 +2,9 @@ import { Sparkles, Shapes, Sigma, Wand2 } from "lucide-react";
 import MathStudio from "../components/MathStudio";
 
 const prompts = [
-  "Graph y = x^2 - z^2 as a saddle surface.",
-  "Show a sine wave curve in 3D and explain amplitude.",
-  "Visualize y = sin(x) * cos(z) as a colorful wave surface."
+  "Graph y = x^2 - 4 and explain the roots.",
+  "Show y = sin(x) and explain amplitude and period.",
+  "Plot the parametric circle x = cos(t), y = sin(t)."
 ];
 
 export default function Home() {
@@ -20,7 +20,7 @@ export default function Home() {
         </div>
         <div className="topbar-actions" aria-label="Learning modes">
           <span><Shapes size={16} /> Geometry</span>
-          <span><Sparkles size={16} /> 3D Thinking</span>
+          <span><Sparkles size={16} /> 2D Graphs</span>
         </div>
       </header>
 
@@ -30,7 +30,7 @@ export default function Home() {
             <Wand2 size={18} />
             <div>
               <h2>Shape Lab</h2>
-              <p>Type equations and turn them into animated 3D lessons.</p>
+              <p>Type equations and turn them into animated 2D lessons.</p>
             </div>
           </div>
           <div className="prompt-stack" aria-label="Starter prompts">

@@ -1,6 +1,6 @@
 # Tjabane Math Studio Web
 
-Next.js frontend for the 3D math and learning studio.
+Next.js frontend for the 2D math and learning studio.
 
 ## Run locally
 

@@ -76,19 +76,15 @@ SAFE_NAMES = {
 class CurvePlan(BaseModel):
     x: str
     y: str
-    z: str
 
 
 class GraphObjectPlan(BaseModel):
-    type: Literal["surface", "curve", "mesh"]
+    type: Literal["function", "parametric", "points"]
     color: str
     equation: str
-    curve: CurvePlan | None
-    mesh_shape: Literal["cube", "sphere", "cylinder", "cone", "torus", "plane"] | None
-    position: list[float]
-    rotation: list[float]
-    scale: list[float]
-    animation: Literal["spin", "pulse", "wave", "orbit", "none"]
+    curve: CurvePlan | None = None
+    point_list: list[list[float]] | None = None
+    animation: Literal["draw", "pulse", "trace", "none"]
 
 
 class GraphScenePlan(BaseModel):
@@ -133,8 +129,20 @@ def normalize_vector(values: list[float], fallback: list[float]) -> list[float]:
     return [float(value) for value in values]
 
 
+def normalize_equation(expression: str) -> str:
+    cleaned = expression.strip()
+    if "=" in cleaned:
+        left, right = cleaned.split("=", 1)
+        if left.strip().lower() in {"y", "f(x)"}:
+            return right.strip()
+    return cleaned
+
+
 def safe_eval(expression: str, variables: dict[str, float]) -> float:
-    tree = ast.parse(expression.replace("^", "**"), mode="eval")
+    try:
+        tree = ast.parse(normalize_equation(expression).replace("^", "**"), mode="eval")
+    except SyntaxError as error:
+        raise ValueError("Expression syntax is invalid.") from error
 
     for node in ast.walk(tree):
         if isinstance(
@@ -176,36 +184,22 @@ def safe_eval(expression: str, variables: dict[str, float]) -> float:
     return float(value)
 
 
-def sample_surface(equation: str, steps: int = 30) -> tuple[list[list[float]], list[list[int]]]:
-    vertices: list[list[float]] = []
-    indices: list[list[int]] = []
-    x_min, x_max = -3.0, 3.0
-    z_min, z_max = -3.0, 3.0
+def sample_function(equation: str, steps: int = 320) -> list[list[float]]:
+    points: list[list[float]] = []
+    x_min, x_max = -10.0, 10.0
 
-    for z_index in range(steps + 1):
-        z = z_min + (z_index / steps) * (z_max - z_min)
-        for x_index in range(steps + 1):
-            x = x_min + (x_index / steps) * (x_max - x_min)
-            try:
-                y = max(min(safe_eval(equation, {"x": x, "z": z}), 8.0), -8.0)
-            except ValueError:
-                y = 0.0
-            vertices.append([x, y, z])
-
-    row = steps + 1
-    for z_index in range(steps):
-        for x_index in range(steps):
-            a = z_index * row + x_index
-            b = a + 1
-            c = a + row
-            d = c + 1
-            indices.append([a, c, b])
-            indices.append([b, c, d])
-
-    return vertices, indices
+    for index in range(steps + 1):
+        x = x_min + (index / steps) * (x_max - x_min)
+        try:
+            y = safe_eval(equation, {"x": x})
+            if -50 <= y <= 50:
+                points.append([x, y])
+        except ValueError:
+            continue
+    return points
 
 
-def sample_curve(curve: CurvePlan, steps: int = 140) -> list[list[float]]:
+def sample_curve(curve: CurvePlan, steps: int = 320) -> list[list[float]]:
     points: list[list[float]] = []
     t_min, t_max = -math.pi * 2, math.pi * 2
     for index in range(steps + 1):
@@ -215,7 +209,6 @@ def sample_curve(curve: CurvePlan, steps: int = 140) -> list[list[float]]:
                 [
                     safe_eval(curve.x, {"t": t}),
                     safe_eval(curve.y, {"t": t}),
-                    safe_eval(curve.z, {"t": t}),
                 ]
             )
         except ValueError:
@@ -234,12 +227,15 @@ def generate_scene_plan(instruction: str) -> GraphScenePlan:
                 {
                     "role": "system",
                     "content": (
-                        "You turn a student's math request into a concise 3D learning scene. "
-                        "Return only supported structured objects. For surfaces, use equation as "
-                        "y=f(x,z). For curves, set curve x/y/z as functions of t. Use only these "
+                        "You turn a student's math request into a concise 2D graph lesson. "
+                        "Return only supported structured objects. For normal graphs, use type "
+                        "function and equation as y=f(x). For parametric graphs, use type "
+                        "parametric and set curve x/y as functions of t. For discrete examples, "
+                        "use type points with point_list. Use only these "
                         "operators and functions in equations: +, -, *, /, **, sin, cos, tan, sqrt, "
                         "abs, exp, log, pi, e. Keep expressions bounded and classroom friendly. "
-                        "For non-graph shape requests, use mesh objects. Prefer one or two objects."
+                        "Prefer one or two graph objects. Choose friendly colors and a useful "
+                        "animation from draw, pulse, trace, or none."
                     ),
                 },
                 {"role": "user", "content": instruction},
@@ -259,33 +255,27 @@ def render_plan(instruction: str, plan: GraphScenePlan) -> Scene:
 
     for item in plan.objects[:4]:
         color = validate_color(item.color)
-        position = normalize_vector(item.position, [0, 0, 0])
-        rotation = normalize_vector(item.rotation, [0, 0, 0])
-        scale = normalize_vector(item.scale, [1, 1, 1])
-
-        if item.type == "surface":
-            vertices, indices = sample_surface(item.equation)
+        if item.type == "function":
             objects.append(
                 SceneObject(
-                    type="surface",
+                    type="function",
                     color=color,
-                    position=position,
-                    rotation=rotation,
-                    scale=scale,
+                    position=[0, 0, 0],
+                    rotation=[0, 0, 0],
+                    scale=[1, 1, 1],
                     animation=item.animation,
-                    vertices=vertices,
-                    indices=indices,
-                    label=f"y = {item.equation}",
+                    points=sample_function(item.equation),
+                    label=f"y = {normalize_equation(item.equation)}",
                 )
             )
-        elif item.type == "curve" and item.curve is not None:
+        elif item.type == "parametric" and item.curve is not None:
             objects.append(
                 SceneObject(
-                    type="curve",
+                    type="parametric",
                     color=color,
-                    position=position,
-                    rotation=rotation,
-                    scale=scale,
+                    position=[0, 0, 0],
+                    rotation=[0, 0, 0],
+                    scale=[1, 1, 1],
                     animation=item.animation,
                     points=sample_curve(item.curve),
                     label=item.equation,
@@ -294,12 +284,13 @@ def render_plan(instruction: str, plan: GraphScenePlan) -> Scene:
         else:
             objects.append(
                 SceneObject(
-                    type=item.mesh_shape or "cube",
+                    type="points",
                     color=color,
-                    position=position,
-                    rotation=rotation,
-                    scale=scale,
+                    position=[0, 0, 0],
+                    rotation=[0, 0, 0],
+                    scale=[1, 1, 1],
                     animation=item.animation,
+                    points=item.point_list or [],
                     label=item.equation,
                 )
             )

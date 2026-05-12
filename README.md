@@ -1,7 +1,6 @@
-# Minimal 3D Instruction Plotter
+# Math Graph Learning App
 
-A small 3D instruction plotter split into a Next.js math-learning frontend and
-a FastAPI backend.
+A math-learning graph app split into a Next.js frontend and a FastAPI backend.
 
 ## Projects
 
@@ -36,7 +35,7 @@ curl http://localhost:8000/api/scene
 
 curl -X POST http://localhost:8000/api/plot \
   -H "Content-Type: application/json" \
-  -d "{\"instruction\":\"Graph y = sin(x) * cos(z) and explain the wave pattern.\"}"
+  -d "{\"instruction\":\"Graph y = sin(x) and explain amplitude and period.\"}"
 ```
 
 The backend accepts only JSON plot instructions with an `instruction` string. It

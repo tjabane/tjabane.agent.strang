@@ -2,224 +2,164 @@
 
 import { Play, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
-const DEFAULT_INSTRUCTION = "Graph y = sin(x) * cos(z) and show why it makes waves.";
+const DEFAULT_INSTRUCTION = "Graph y = sin(x) and explain amplitude and period.";
 
-const geometryFactories = {
-  cube: () => new THREE.BoxGeometry(1, 1, 1),
-  sphere: () => new THREE.SphereGeometry(0.65, 48, 32),
-  cylinder: () => new THREE.CylinderGeometry(0.55, 0.55, 1.2, 48),
-  cone: () => new THREE.ConeGeometry(0.65, 1.3, 48),
-  torus: () => new THREE.TorusGeometry(0.55, 0.18, 24, 72),
-  plane: () => new THREE.PlaneGeometry(1.5, 1.5)
+const DEFAULT_SCENE = {
+  instruction: "",
+  title: "2D Math Studio",
+  summary: "",
+  lesson: "",
+  objects: []
 };
 
-function createGrid(size, divisions) {
-  const grid = new THREE.GridHelper(size, divisions, 0x3f4d65, 0xb7c8d8);
-  grid.material.transparent = true;
-  grid.material.opacity = 0.72;
-  return grid;
-}
+function drawGrid(ctx, width, height, transform) {
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#f8fbff";
+  ctx.fillRect(0, 0, width, height);
 
-function createAxis(points, color) {
-  const geometry = new THREE.BufferGeometry().setFromPoints(points);
-  return new THREE.Line(geometry, new THREE.LineBasicMaterial({ color }));
-}
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#d9e5f2";
+  ctx.beginPath();
 
-function disposeGroup(group) {
-  for (const child of group.children) {
-    child.traverse((node) => {
-      node.geometry?.dispose();
-      node.material?.dispose();
-    });
+  for (let x = -20; x <= 20; x += 1) {
+    const start = transform(x, -20);
+    const end = transform(x, 20);
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
   }
-  group.clear();
+
+  for (let y = -20; y <= 20; y += 1) {
+    const start = transform(-20, y);
+    const end = transform(20, y);
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+  }
+  ctx.stroke();
+
+  const xAxisStart = transform(-20, 0);
+  const xAxisEnd = transform(20, 0);
+  const yAxisStart = transform(0, -20);
+  const yAxisEnd = transform(0, 20);
+
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#1f2937";
+  ctx.beginPath();
+  ctx.moveTo(xAxisStart.x, xAxisStart.y);
+  ctx.lineTo(xAxisEnd.x, xAxisEnd.y);
+  ctx.moveTo(yAxisStart.x, yAxisStart.y);
+  ctx.lineTo(yAxisEnd.x, yAxisEnd.y);
+  ctx.stroke();
+
+  ctx.fillStyle = "#5b667a";
+  ctx.font = "12px Inter, system-ui, sans-serif";
+  ctx.fillText("x", width - 22, xAxisEnd.y - 8);
+  ctx.fillText("y", yAxisEnd.x + 8, 18);
 }
 
-function makeSurface(item) {
-  const geometry = new THREE.BufferGeometry();
-  const vertices = item.vertices ?? [];
-  const indices = item.indices ?? [];
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices.flat(), 3));
-  geometry.setIndex(indices.flat());
-  geometry.computeVertexNormals();
+function drawPolyline(ctx, points, transform, color, progress) {
+  if (!points?.length) return;
 
-  const mesh = new THREE.Mesh(
-    geometry,
-    new THREE.MeshStandardMaterial({
-      color: new THREE.Color(item.color),
-      roughness: 0.5,
-      metalness: 0.08,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.86
-    })
-  );
+  const count = Math.max(2, Math.floor(points.length * progress));
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = color;
+  ctx.beginPath();
 
-  const wireframe = new THREE.LineSegments(
-    new THREE.WireframeGeometry(geometry),
-    new THREE.LineBasicMaterial({ color: 0x1f2937, transparent: true, opacity: 0.18 })
-  );
-
-  const group = new THREE.Group();
-  group.add(mesh);
-  group.add(wireframe);
-  return group;
-}
-
-function makeCurve(item) {
-  const geometry = new THREE.BufferGeometry().setFromPoints(
-    (item.points ?? []).map(([x, y, z]) => new THREE.Vector3(x, y, z))
-  );
-  return new THREE.Line(
-    geometry,
-    new THREE.LineBasicMaterial({ color: new THREE.Color(item.color), linewidth: 3 })
-  );
-}
-
-function applyTransform(object, item) {
-  object.position.fromArray(item.position);
-  object.rotation.fromArray(item.rotation);
-  object.scale.fromArray(item.scale);
-  object.userData.animation = item.animation || "none";
-  object.userData.baseScale = object.scale.clone();
-  object.userData.phase = Math.random() * Math.PI * 2;
-}
-
-function paintScene(group, scenePayload) {
-  disposeGroup(group);
-
-  for (const item of scenePayload.objects ?? []) {
-    let object;
-    if (item.type === "surface") {
-      object = makeSurface(item);
-    } else if (item.type === "curve") {
-      object = makeCurve(item);
+  for (let index = 0; index < count; index += 1) {
+    const [x, y] = points[index];
+    const point = transform(x, y);
+    if (index === 0) {
+      ctx.moveTo(point.x, point.y);
     } else {
-      const geometry = (geometryFactories[item.type] || geometryFactories.cube)();
-      const material = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(item.color),
-        roughness: 0.38,
-        metalness: 0.12
-      });
-      object = new THREE.Mesh(geometry, material);
+      ctx.lineTo(point.x, point.y);
+    }
+  }
+  ctx.stroke();
+}
+
+function drawPoints(ctx, points, transform, color, pulse) {
+  if (!points?.length) return;
+
+  ctx.fillStyle = color;
+  for (const [x, y] of points) {
+    const point = transform(x, y);
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, 5 + pulse * 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawScene(ctx, canvas, sceneState, startedAt) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+
+  if (canvas.width !== width * pixelRatio || canvas.height !== height * pixelRatio) {
+    canvas.width = width * pixelRatio;
+    canvas.height = height * pixelRatio;
+  }
+
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+  const scale = Math.min(width, height) / 24;
+  const transform = (x, y) => ({
+    x: width / 2 + x * scale,
+    y: height / 2 - y * scale
+  });
+
+  drawGrid(ctx, width, height, transform);
+
+  const elapsed = (performance.now() - startedAt) / 1000;
+  for (const item of sceneState.objects ?? []) {
+    const pulse = item.animation === "pulse" ? (Math.sin(elapsed * 4) + 1) / 2 : 0;
+    const traceProgress = item.animation === "trace" || item.animation === "draw"
+      ? Math.min(1, elapsed / 1.6)
+      : 1;
+
+    if (item.type === "points") {
+      drawPoints(ctx, item.points, transform, item.color, pulse);
+    } else {
+      drawPolyline(ctx, item.points, transform, item.color, traceProgress);
     }
 
-    applyTransform(object, item);
-    group.add(object);
+    if (item.label) {
+      ctx.fillStyle = item.color;
+      ctx.font = "700 14px Inter, system-ui, sans-serif";
+      ctx.fillText(item.label, 18, 28 + sceneState.objects.indexOf(item) * 22);
+    }
   }
 }
 
 export default function MathStudio() {
   const canvasRef = useRef(null);
-  const plottedRef = useRef(null);
+  const animationStartRef = useRef(0);
+  const sceneRef = useRef(DEFAULT_SCENE);
   const [instruction, setInstruction] = useState(DEFAULT_INSTRUCTION);
-  const [sceneState, setSceneState] = useState({ instruction: "", title: "Math Studio", summary: "", lesson: "", objects: [] });
+  const [sceneState, setSceneState] = useState(DEFAULT_SCENE);
   const [apiState, setApiState] = useState("Ready");
 
   useEffect(() => {
-    if (!canvasRef.current) return undefined;
+    sceneRef.current = sceneState;
+    animationStartRef.current = performance.now();
+  }, [sceneState]);
 
+  useEffect(() => {
     const canvas = canvasRef.current;
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setClearColor(0xf8fbff, 1);
-
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0xf8fbff, 12, 26);
-
-    const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 100);
-    camera.position.set(4.8, 3.2, 6.8);
-    camera.lookAt(0, 0, -0.6);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    controls.target.set(0, -0.6, -0.6);
-    controls.minDistance = 2.5;
-    controls.maxDistance = 18;
-    controls.maxPolarAngle = Math.PI * 0.48;
-    controls.update();
-
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xcbd8e4, 2.8));
-
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
-    keyLight.position.set(4, 5, 3);
-    scene.add(keyLight);
-
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(10, 10),
-      new THREE.MeshStandardMaterial({ color: 0xeaf2fb, roughness: 0.82 })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -1.25;
-    scene.add(floor);
-
-    const grid = createGrid(10, 20);
-    grid.position.y = -1.245;
-    scene.add(grid);
-
-    const origin = new THREE.Vector3(0, -1.18, 0);
-    const axes = new THREE.Group();
-    axes.add(createAxis([origin, new THREE.Vector3(4.5, -1.18, 0)], 0xe03131));
-    axes.add(createAxis([origin, new THREE.Vector3(0, 3.2, 0)], 0x2f9e44));
-    axes.add(createAxis([origin, new THREE.Vector3(0, -1.18, 4.5)], 0x1c7ed6));
-    scene.add(axes);
-
-    const plotted = new THREE.Group();
-    plottedRef.current = plotted;
-    scene.add(plotted);
-
-    const resize = () => {
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      renderer.setSize(width, height, false);
-      camera.aspect = width / Math.max(height, 1);
-      camera.updateProjectionMatrix();
-    };
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return undefined;
 
     let frameId = 0;
     const animate = () => {
-      const elapsed = performance.now() * 0.001;
-      resize();
-      controls.update();
-      for (const object of plotted.children) {
-        if (object.userData.animation === "spin") {
-          object.rotation.y += 0.006;
-        }
-        if (object.userData.animation === "pulse") {
-          const pulse = 1 + Math.sin(elapsed * 2.4 + object.userData.phase) * 0.08;
-          object.scale.copy(object.userData.baseScale).multiplyScalar(pulse);
-        }
-        if (object.userData.animation === "wave") {
-          object.position.y = Math.sin(elapsed * 1.8 + object.userData.phase) * 0.18;
-        }
-        if (object.userData.animation === "orbit") {
-          object.rotation.y += 0.01;
-          object.rotation.x = Math.sin(elapsed * 0.7) * 0.18;
-        }
-      }
-      renderer.render(scene, camera);
+      drawScene(ctx, canvas, sceneRef.current, animationStartRef.current);
       frameId = requestAnimationFrame(animate);
     };
     animate();
 
-    return () => {
-      cancelAnimationFrame(frameId);
-      controls.dispose();
-      disposeGroup(plotted);
-      renderer.dispose();
-    };
+    return () => cancelAnimationFrame(frameId);
   }, []);
-
-  useEffect(() => {
-    if (plottedRef.current) {
-      paintScene(plottedRef.current, sceneState);
-    }
-  }, [sceneState]);
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/scene`)
@@ -254,14 +194,14 @@ export default function MathStudio() {
   }
 
   return (
-    <section className="studio" aria-label="3D math studio">
+    <section className="studio" aria-label="2D math studio">
       <div className="canvas-stage">
-        <canvas ref={canvasRef} className="scene-canvas" aria-label="3D math scene" />
+        <canvas ref={canvasRef} className="scene-canvas" aria-label="2D math graph" />
       </div>
 
       <div className="scene-notes" aria-live="polite">
         <div>
-          <h2>{sceneState.title || "Math Studio"}</h2>
+          <h2>{sceneState.title || "2D Math Studio"}</h2>
           <p>{sceneState.summary || "Type an equation or math idea and generate a visual explanation."}</p>
         </div>
         {sceneState.lesson ? <p className="lesson-note">{sceneState.lesson}</p> : null}

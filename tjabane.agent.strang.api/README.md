@@ -1,6 +1,6 @@
-# 3D Plotter API
+# Math Graph API
 
-FastAPI backend for the 3D instruction plotter.
+FastAPI backend for the math graph learning app.
 
 ## Run locally
 
