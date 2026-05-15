@@ -1,0 +1,101 @@
+name: Build and deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/deploy.yml"
+      - "infrastructure/**"
+      - "tjabane.agent.strang.api/**"
+      - "tjabane.agent.strang.web/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  RESOURCE_GROUP: rg-tjabane-strang-dev
+  LOCATION: southafricanorth
+  ENVIRONMENT_NAME: dev
+  APP_NAME: tjabane-strang
+  CONTAINER_REGISTRY_NAME: tjabanedev46680
+  OPENAI_MODEL: gpt-5.4-mini
+  API_IMAGE_NAME: tjabane-api
+  WEB_IMAGE_NAME: tjabane-web
+
+jobs:
+  deploy:
+    name: Build images and deploy infrastructure
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Ensure resource group and registry exist
+        run: |
+          az group create \
+            --name "$RESOURCE_GROUP" \
+            --location "$LOCATION"
+
+          az acr show \
+            --name "$CONTAINER_REGISTRY_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+          || az acr create \
+            --name "$CONTAINER_REGISTRY_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --location "$LOCATION" \
+            --sku Basic \
+            --admin-enabled true
+
+      - name: Build and push API image
+        run: |
+          az acr build \
+            --registry "$CONTAINER_REGISTRY_NAME" \
+            --image "$API_IMAGE_NAME:$GITHUB_SHA" \
+            ./tjabane.agent.strang.api
+
+      - name: Build and push web image
+        run: |
+          az acr build \
+            --registry "$CONTAINER_REGISTRY_NAME" \
+            --image "$WEB_IMAGE_NAME:$GITHUB_SHA" \
+            ./tjabane.agent.strang.web
+
+      - name: Deploy Bicep
+        id: deploy
+        run: |
+          api_image="$CONTAINER_REGISTRY_NAME.azurecr.io/$API_IMAGE_NAME:$GITHUB_SHA"
+          web_image="$CONTAINER_REGISTRY_NAME.azurecr.io/$WEB_IMAGE_NAME:$GITHUB_SHA"
+
+          az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "github-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" \
+            --template-file ./infrastructure/main.bicep \
+            --parameters \
+              environmentName="$ENVIRONMENT_NAME" \
+              location="$LOCATION" \
+              appName="$APP_NAME" \
+              containerRegistryName="$CONTAINER_REGISTRY_NAME" \
+              apiImage="$api_image" \
+              webImage="$web_image" \
+              openAiApiKey="${{ secrets.OPENAI_API_KEY }}" \
+              openAiModel="$OPENAI_MODEL" \
+            --query properties.outputs \
+            --output json
+
+      - name: Show app URLs
+        run: |
+          az containerapp list \
+            --resource-group "$RESOURCE_GROUP" \
+            --query "[].{name:name,url:properties.configuration.ingress.fqdn}" \
+            --output table

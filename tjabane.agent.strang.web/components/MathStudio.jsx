@@ -3,7 +3,6 @@
 import { Play, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const DEFAULT_INSTRUCTION = "Graph y = sin(x) and explain amplitude and period.";
 
 const DEFAULT_SCENE = {
@@ -162,7 +161,7 @@ export default function MathStudio() {
   }, []);
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/api/scene`)
+    fetch("/api/scene")
       .then((response) => response.json())
       .then((payload) => setSceneState(payload))
       .catch(() => setApiState("API offline"));
@@ -171,7 +170,7 @@ export default function MathStudio() {
   async function submitInstruction(nextInstruction = instruction) {
     setApiState("Plotting");
     try {
-      const response = await fetch(`${API_BASE_URL}/api/plot`, {
+      const response = await fetch("/api/plot", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ instruction: nextInstruction })
